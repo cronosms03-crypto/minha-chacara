@@ -6,6 +6,11 @@
 <meta name="theme-color" content="#1b5e20">
 <title>Minha Chácara</title>
 <link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Minha Chácara">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root{--verde:#1b5e20;--verde2:#2e7d32;--fundo:#f4f7f0;--card:#fff;--texto:#21301f;--muted:#6b7a68;--borda:#dce5d8;--erro:#b71c1c}
@@ -431,6 +436,19 @@ async function criarConvite(){
   $("conv-email").value = ""; aviso("Convite registrado! 👥"); carregarTudo();
 }
 sessao();
+</script>
+<script>
+let promptInstalar = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault(); promptInstalar = e;
+  const b = document.getElementById("btn-instalar"); if (b) b.style.display = "inline-block";
+});
+document.addEventListener("click", async (e) => {
+  if (e.target && e.target.id === "btn-instalar" && promptInstalar) {
+    promptInstalar.prompt(); await promptInstalar.userChoice; promptInstalar = null;
+    e.target.style.display = "none";
+  }
+});
 </script>
 </body>
 </html>
