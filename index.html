@@ -143,12 +143,17 @@ nav button.ativo{color:#ffd54f;font-weight:800;background:rgba(255,213,79,.12);b
     </div>
     <div class="card">
       <h3>🆘 Precisa de ajuda?</h3>
-      <p class="muted"><b>Não chegou o e-mail de confirmação?</b> Olhe a caixa de spam/lixo eletrônico. Na tela de entrada tem o botão “Reenviar e-mail de confirmação”.</p>
+      <p class="muted"><b>Criar conta é rápido:</b> informe nome, e-mail e senha e você já entra direto, sem precisar confirmar e-mail.</p>
       <p class="muted"><b>Esqueci minha senha.</b> Na tela de entrada, toque em “Esqueci minha senha” e siga o link que chega no seu e-mail.</p>
       <p class="muted"><b>Como cadastro minha chácara?</b> Depois de entrar, na tela inicial preencha nome, cidade e estado e toque em “Cadastrar propriedade”.</p>
       <p class="muted"><b>Como convido alguém?</b> Na aba Equipe, registre o e-mail da pessoa e compartilhe o link do convite. Ela precisa criar a conta com o mesmo e-mail.</p>
       <a href="mailto:suporteminhafazenda@gmail.com?subject=Ajuda%20no%20Minha%20Ch%C3%A1cara" style="text-decoration:none"><button>✉️ Falar com o suporte</button></a>
       <p class="muted" style="text-align:center">suporteminhafazenda@gmail.com</p>
+    </div>
+    <div class="card" style="text-align:center">
+      <h3>💾 Backup dos meus dados</h3>
+      <p class="muted">Baixe uma cópia de tudo que você cadastrou nesta propriedade: plantações, animais, saúde, estoque, financeiro e tarefas.</p>
+      <button onclick="baixarBackup()">💾 Baixar backup</button>
     </div>
 
 
@@ -171,6 +176,7 @@ nav button.ativo{color:#ffd54f;font-weight:800;background:rgba(255,213,79,.12);b
         <option value="planned">Planejado</option><option value="growing" selected>Crescendo</option>
         <option value="producing">Produzindo</option><option value="harvested">Colhido</option><option value="lost">Perdido</option>
       </select>
+      <label>Foto (opcional)</label><input id="crop-foto" type="file" accept="image/*">
       <button onclick="criarCultura()">Salvar plantação</button>
     </div>
   </section>
@@ -213,6 +219,7 @@ nav button.ativo{color:#ffd54f;font-weight:800;background:rgba(255,213,79,.12);b
         <div><label>Pai</label><input id="an-pai" placeholder="Nome do pai"></div>
       </div>
       <label>Observação</label><input id="an-obs" placeholder="Opcional">
+      <label>Foto (opcional)</label><input id="an-foto" type="file" accept="image/*">
       <button onclick="criarAnimal()">Salvar animal</button>
     </div>
     <div class="card">
@@ -513,7 +520,7 @@ const statusCrop = {planned:"Planejado",growing:"Crescendo",producing:"Produzind
 async function carregarCulturas(){
   const { data } = await db.from("crops").select("*").eq("property_id", propriedadeAtual).order("created_at",{ascending:false});
   cache.crops=data||[]; $("res-culturas").textContent = data?.length || 0;
-  lista("lista-culturas", data, c => `<div class="item"><div><b>${esc(c.name)}${c.variety ? " — "+esc(c.variety) : ""}</b>
+  lista("lista-culturas", data, c => `<div class="item">${c.photo_url ? `<img src="${esc(c.photo_url)}" alt="" style="width:54px;height:54px;object-fit:cover;border-radius:10px;margin-right:10px">` : ""}<div><b>${esc(c.name)}${c.variety ? " — "+esc(c.variety) : ""}</b>
     <small>${c.quantity ?? ""} ${esc(c.unit||"")} • ${statusCrop[c.status]||c.status}${c.planted_on ? " • plantio "+c.planted_on.split("-").reverse().join("/") : ""}</small></div>
     <span><button class="mini sec" onclick="editar('crops','${c.id}')">✏️ Editar</button> <button class="mini perigo" onclick="apagar('crops','${c.id}')">Excluir</button></span></div>`,
     "Nenhuma plantação cadastrada.");
@@ -521,12 +528,15 @@ async function carregarCulturas(){
 async function criarCultura(){
   if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
   const nome = $("crop-nome").value.trim(); if (!nome) return aviso("Informe a cultura.", true);
-  const { error } = await salvar("crops", { name: nome,
+  const foto = await enviarFoto("crop-foto");
+  const dados = { name: nome,
     variety: $("crop-variedade").value.trim() || null, quantity: $("crop-qtd").value || null,
     unit: $("crop-unidade").value.trim() || null, planted_on: $("crop-data").value || null,
-    status: $("crop-status").value });
+    status: $("crop-status").value };
+  if (foto) dados.photo_url = foto;
+  const { error } = await salvar("crops", dados);
   if (error) return aviso(traduzirErro(error.message), true);
-  $("crop-nome").value = ""; aviso("Plantação salva! 🌿"); carregarTudo();
+  $("crop-nome").value = ""; $("crop-foto").value = ""; aviso("Plantação salva! 🌿"); carregarTudo();
 }
 const tipoRec = {eggs:"Ovos",brooding:"Choco natural",birth:"Nascimentos",death:"Mortes",loss:"Perdas",sale:"Vendas",other:"Outro"};
 async function carregarAnimais(){
@@ -546,7 +556,7 @@ async function carregarAnimais(){
   const idade = d => { if(!d) return ""; const dias = Math.floor((Date.now()-new Date(d+"T12:00"))/86400000);
     if (dias < 0) return ""; if (dias < 30) return dias+" dias"; const m = Math.floor(dias/30);
     if (m < 24) return m+(m===1?" mês":" meses"); const a = Math.floor(m/12); return a+(a===1?" ano":" anos"); };
-  lista("lista-individuais", inds, a => `<div class="item"><div><b>${esc(a.species)} ${esc(a.name)}</b> ${a.sex==="femea"?"♀":"♂"}
+  lista("lista-individuais", inds, a => `<div class="item">${a.photo_url ? `<img src="${esc(a.photo_url)}" alt="" style="width:54px;height:54px;object-fit:cover;border-radius:10px;margin-right:10px">` : ""}<div><b>${esc(a.species)} ${esc(a.name)}</b> ${a.sex==="femea"?"♀":"♂"}
     <small>${a.birth_date ? "nasceu "+a.birth_date.split("-").reverse().join("/")+" ("+idade(a.birth_date)+")" : "sem data"}${a.breed ? " • "+esc(a.breed) : ""}${a.color ? " • "+esc(a.color) : ""}${a.weight_kg ? " • "+a.weight_kg+" kg" : ""}${a.mother_name ? " • mãe: "+esc(a.mother_name) : ""}${a.father_name ? " • pai: "+esc(a.father_name) : ""}${a.status!=="vivo" ? " • "+a.status : ""}</small></div>
     <span><button class="mini perigo" onclick="apagar('animals','${a.id}')">Excluir</button></span></div>`,
     "Nenhum animal com nome ainda. Registre o nascimento abaixo.");
@@ -561,6 +571,35 @@ async function carregarAnimais(){
     <span><button class="mini perigo" onclick="apagar('animal_health','${s.id}')">Excluir</button></span></div>`; },
     "Nenhuma vacina ou remédio registrado ainda.");
 }
+async function enviarFoto(inputId){
+  const arq = $(inputId).files && $(inputId).files[0];
+  if (!arq) return null;
+  if (!navigator.onLine){ aviso("Sem internet: salvo sem a foto. Adicione a foto quando a conexão voltar.", true); return null; }
+  const ext = (arq.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g,"") || "jpg";
+  const caminho = propriedadeAtual + "/" + Date.now() + "." + ext;
+  const { error } = await db.storage.from("fotos").upload(caminho, arq, { upsert:false });
+  if (error){ aviso("A foto não subiu: " + traduzirErro(error.message), true); return null; }
+  return db.storage.from("fotos").getPublicUrl(caminho).data.publicUrl;
+}
+async function baixarBackup(){
+  if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
+  aviso("Preparando seu backup…");
+  const tabelas = ["properties","crops","crop_activities","animal_lots","animal_records","animals","animal_health","inventory_items","financial_transactions","tasks"];
+  const dados = { aplicativo:"Minha Chácara", exportado_em:new Date().toISOString(), propriedade_id:propriedadeAtual };
+  for (const t of tabelas){
+    const q = t==="properties" ? db.from(t).select("*").eq("id", propriedadeAtual)
+                               : db.from(t).select("*").eq("property_id", propriedadeAtual);
+    const { data, error } = await q;
+    dados[t] = error ? [] : (data||[]);
+  }
+  const blob = new Blob([JSON.stringify(dados,null,2)], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "backup-minha-chacara-" + hoje() + ".json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
+  aviso("Backup baixado! 💾 Guarde esse arquivo com carinho.");
+}
 async function criarSaude(){
   if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
   const animal = $("sau-animal").value.trim(); if (!animal) return aviso("Informe o animal ou lote.", true);
@@ -574,13 +613,16 @@ async function criarSaude(){
 async function criarAnimal(){
   if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
   const nome = $("an-nome").value.trim(); if (!nome) return aviso("Informe o nome do animal.", true);
-  const { error } = await salvar("animals", { name: nome, species: $("an-especie").value, sex: $("an-sexo").value,
+  const foto = await enviarFoto("an-foto");
+  const dados = { name: nome, species: $("an-especie").value, sex: $("an-sexo").value,
     birth_date: $("an-nasc").value || null, weight_kg: $("an-peso").value ? Number($("an-peso").value) : null,
     breed: $("an-raca").value.trim() || null, color: $("an-cor").value.trim() || null,
     mother_name: $("an-mae").value.trim() || null, father_name: $("an-pai").value.trim() || null,
-    notes: $("an-obs").value.trim() || null });
+    notes: $("an-obs").value.trim() || null };
+  if (foto) dados.photo_url = foto;
+  const { error } = await salvar("animals", dados);
   if (error) return aviso(traduzirErro(error.message), true);
-  $("an-nome").value=""; aviso("Animal salvo! 🐴"); carregarTudo();
+  $("an-nome").value=""; $("an-foto").value=""; aviso("Animal salvo! 🐴"); carregarTudo();
 }
 async function criarLote(){
   if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
