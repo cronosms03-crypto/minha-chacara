@@ -212,6 +212,26 @@ const hoje = () => new Date().toISOString().slice(0,10);
 const brl = v => Number(v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
+
+function traduzirErro(m){
+  m = String(m||"");
+  const mapa = [
+    [/Email not confirmed/i, "E-mail ainda não confirmado. Abra seu e-mail e toque no link de confirmação."],
+    [/Invalid login credentials/i, "E-mail ou senha incorretos. Confira e tente de novo."],
+    [/User already registered/i, "Este e-mail já tem conta. Toque em entrar."],
+    [/Password should be at least/i, "A senha precisa ter pelo menos 6 caracteres."],
+    [/Unable to validate email address|invalid format/i, "E-mail inválido. Confira o endereço digitado."],
+    [/permission denied/i, "Sem permissão para esta ação. Avise o responsável pelo aplicativo."],
+    [/row-level security/i, "A segurança bloqueou este cadastro. Tente de novo; se continuar, avise o responsável."],
+    [/duplicate key|already exists/i, "Este registro já existe."],
+    [/foreign key/i, "Falta um cadastro ligado a este registro."],
+    [/Failed to fetch|NetworkError/i, "Sem conexão com a internet. Verifique o sinal e tente de novo."],
+    [/rate limit|too many requests/i, "Muitas tentativas seguidas. Aguarde um pouco e tente de novo."],
+    [/Email rate limit exceeded/i, "Limite de e-mails atingido por enquanto. Aguarde e tente de novo mais tarde."],
+  ];
+  for (const [re, texto] of mapa) if (re.test(m)) return texto;
+  return "Algo deu errado: " + m;
+}
 function aviso(texto, erro=false){
   const m = $("msg"); m.textContent = texto; m.className = "msg " + (erro ? "err" : "ok");
   setTimeout(() => m.className = "msg", 6000); window.scrollTo({top:0,behavior:"smooth"});
@@ -244,7 +264,7 @@ async function autenticar(){
       const { error } = await db.auth.signInWithPassword({ email, password: senha });
       if (error) throw error;
     }
-  }catch(e){ aviso(e.message, true); }
+  }catch(e){ aviso(traduzirErro(e.message), true); }
 }
 async function sair(){ await db.auth.signOut(); }
 
@@ -290,7 +310,7 @@ async function criarPropriedade(){
     name: nome, city: $("prop-cidade").value.trim() || null,
     state: $("prop-uf").value.trim().toUpperCase() || null,
     area_hectares: $("prop-area").value || null }).select().single();
-  if (error) return aviso(error.message, true);
+  if (error) return aviso(traduzirErro(error.message), true);
   propriedadeAtual = data.id; localStorage.setItem("mc_propriedade", data.id);
   $("prop-nome").value = ""; aviso("Propriedade cadastrada! 🌱"); carregarTudo();
 }
@@ -300,7 +320,7 @@ function lista(el, dados, render, vazio){
 async function apagar(tabela, id){
   if (!confirm("Excluir este registro?")) return;
   const { error } = await db.from(tabela).delete().eq("id", id);
-  if (error) return aviso(error.message, true);
+  if (error) return aviso(traduzirErro(error.message), true);
   aviso("Registro excluído."); carregarTudo();
 }
 const statusCrop = {planned:"Planejado",growing:"Crescendo",producing:"Produzindo",harvested:"Colhido",lost:"Perdido"};
@@ -319,7 +339,7 @@ async function criarCultura(){
     variety: $("crop-variedade").value.trim() || null, quantity: $("crop-qtd").value || null,
     unit: $("crop-unidade").value.trim() || null, planted_on: $("crop-data").value || null,
     status: $("crop-status").value });
-  if (error) return aviso(error.message, true);
+  if (error) return aviso(traduzirErro(error.message), true);
   $("crop-nome").value = ""; aviso("Plantação salva! 🌿"); carregarTudo();
 }
 const tipoRec = {eggs:"Ovos",brooding:"Choco natural",birth:"Nascimentos",death:"Mortes",loss:"Perdas",sale:"Vendas",other:"Outro"};
@@ -341,7 +361,7 @@ async function criarLote(){
   const { error } = await db.from("animal_lots").insert({ property_id: propriedadeAtual,
     species: $("lot-especie").value, lot_name: $("lot-nome").value.trim() || null,
     quantity: Number($("lot-qtd").value || 0), started_on: $("lot-data").value || null });
-  if (error) return aviso(error.message, true);
+  if (error) return aviso(traduzirErro(error.message), true);
   aviso("Lote salvo! 🐔"); carregarTudo();
 }
 async function criarRegistro(){
@@ -349,7 +369,7 @@ async function criarRegistro(){
   const { error } = await db.from("animal_records").insert({ property_id: propriedadeAtual,
     record_type: $("rec-tipo").value, quantity: Number($("rec-qtd").value || 0),
     record_date: $("rec-data").value || hoje(), notes: $("rec-obs").value.trim() || null });
-  if (error) return aviso(error.message, true);
+  if (error) return aviso(traduzirErro(error.message), true);
   aviso("Registro salvo!"); carregarTudo();
 }
 async function carregarEstoque(){
@@ -366,7 +386,7 @@ async function criarItem(){
   const { error } = await db.from("inventory_items").insert({ property_id: propriedadeAtual, name: nome,
     category: $("inv-cat").value.trim() || null, quantity: Number($("inv-qtd").value || 0),
     unit: $("inv-unidade").value.trim() || null });
-  if (error) return aviso(error.message, true);
+  if (error) return aviso(traduzirErro(error.message), true);
   $("inv-nome").value = ""; aviso("Item salvo! 📦"); carregarTudo();
 }
 async function carregarFinanceiro(){
@@ -387,7 +407,7 @@ async function criarLancamento(){
     transaction_type: $("fin-tipo").value, description: desc,
     category: $("fin-cat").value.trim() || null, amount: valor,
     transaction_date: $("fin-data").value || hoje(), is_paid: true });
-  if (error) return aviso(error.message, true);
+  if (error) return aviso(traduzirErro(error.message), true);
   $("fin-desc").value = ""; $("fin-valor").value = ""; aviso("Lançamento salvo! 💰"); carregarTudo();
 }
 const papel = {owner:"Dono",admin:"Administrador",editor:"Editor",viewer:"Somente leitura",member:"Membro"};
@@ -407,7 +427,7 @@ async function criarConvite(){
   const email = $("conv-email").value.trim(); if (!email) return aviso("Informe o e-mail.", true);
   const { error } = await db.from("invitations").insert({ property_id: propriedadeAtual,
     invited_email: email, role: $("conv-papel").value, invited_by: usuario.id });
-  if (error) return aviso(error.message, true);
+  if (error) return aviso(traduzirErro(error.message), true);
   $("conv-email").value = ""; aviso("Convite registrado! 👥"); carregarTudo();
 }
 sessao();
