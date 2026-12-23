@@ -606,17 +606,17 @@ async function enviarFoto(inputId){
   return db.storage.from("fotos").getPublicUrl(caminho).data.publicUrl;
 }
 const exemplosAnuncio = [
-  { plano:"Banner • R$ 49,90/mês", titulo:"🌾 Agropecuária Exemplo", texto:"Ração, sementes e ferramentas com entrega na região!", fundo:"linear-gradient(135deg,#2e7d32,#1b5e20)" },
-  { plano:"Destaque • R$ 99,90/mês", titulo:"🐣 Casa de Ração Exemplo", texto:"Pintinhos, ração e medicamentos. Peça pelo WhatsApp!", fundo:"linear-gradient(135deg,#ef6c00,#e65100)" },
-  { plano:"Patrocinador oficial • R$ 199,90/mês", titulo:"👑 Viveiro Exemplo", texto:"Mudas frutíferas e nativas. Patrocinador oficial do Minha Chácara!", fundo:"linear-gradient(135deg,#6a1b9a,#4a148c)" }
+  { plano:"Banner • R$ 49,90/mês", img:"banner-exemplo-1.webp" },
+  { plano:"Destaque • R$ 99,90/mês", img:"banner-exemplo-2.webp" },
+  { plano:"Patrocinador oficial • R$ 199,90/mês", img:"banner-exemplo-3.webp" }
 ];
 let idxAnuncio = 0;
 function rodarVitrine(){
   const el = $("vitrine-anuncio"); if (!el) return;
   const a = exemplosAnuncio[idxAnuncio % exemplosAnuncio.length]; idxAnuncio++;
   el.style.opacity = 0;
-  setTimeout(()=>{ el.style.background = a.fundo;
-    el.innerHTML = `<small style="opacity:.85">Anúncio • ${a.plano}</small><div style="font-size:19px;font-weight:700;margin:4px 0">${a.titulo}</div><div style="font-size:14px">${a.texto}</div>`;
+  setTimeout(()=>{ el.style.background = "transparent"; el.style.padding = "0";
+    el.innerHTML = `<div style="font-size:12px;color:#555;margin-bottom:4px">Anúncio • ${a.plano}</div><div style="position:relative"><img src="${a.img}" alt="Exemplo de anúncio" style="width:100%;border-radius:12px;display:block"><div style="position:absolute;left:10px;bottom:10px;background:#c62828;color:#fff;font-weight:700;padding:6px 14px;border-radius:999px;font-size:15px;box-shadow:0 2px 6px rgba(0,0,0,.35)">📣 Anuncie com a gente!</div></div>`;
     el.style.opacity = 1; }, 250);
 }
 setInterval(rodarVitrine, 4000);
