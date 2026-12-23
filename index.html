@@ -138,6 +138,14 @@ nav button.ativo{color:#ffd54f;font-weight:800;background:rgba(255,213,79,.12);b
     <div class="card" style="text-align:center">
       <h3>📣 Anuncie no Minha Chácara</h3>
       <p class="muted">Tem loja agropecuária, viveiro, casa de ração ou presta serviço no campo? Anuncie aqui e apareça pra quem cuida de chácara e sítio todo dia.</p>
+      <div id="vitrine-anuncio" style="border-radius:12px;padding:14px;margin:10px 0;color:#fff;background:linear-gradient(135deg,#2e7d32,#1b5e20);transition:opacity .4s"></div>
+      <p class="muted" style="font-size:12px">Exemplos de como seu anúncio aparece aqui dentro 👆</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
+        <a href="mailto:suporteminhafazenda@gmail.com?subject=Quero%20o%20plano%20Banner%20(R%24%2049%2C90%2Fm%C3%AAs)&body=Ol%C3%A1!%20Quero%20assinar%20o%20plano%20Banner%20do%20Minha%20Ch%C3%A1cara%20(R%24%2049%2C90%2Fm%C3%AAs).%0A%0AEmpresa%3A%20%0ACidade%3A%20%0AWhatsApp%3A%20" style="text-decoration:none"><button class="mini">Banner R$ 49,90</button></a>
+        <a href="mailto:suporteminhafazenda@gmail.com?subject=Quero%20o%20plano%20Destaque%20(R%24%2099%2C90%2Fm%C3%AAs)&body=Ol%C3%A1!%20Quero%20assinar%20o%20plano%20Destaque%20do%20Minha%20Ch%C3%A1cara%20(R%24%2099%2C90%2Fm%C3%AAs).%0A%0AEmpresa%3A%20%0ACidade%3A%20%0AWhatsApp%3A%20" style="text-decoration:none"><button class="mini">Destaque R$ 99,90</button></a>
+        <a href="mailto:suporteminhafazenda@gmail.com?subject=Quero%20ser%20Patrocinador%20oficial%20(R%24%20199%2C90%2Fm%C3%AAs)&body=Ol%C3%A1!%20Quero%20ser%20Patrocinador%20oficial%20do%20Minha%20Ch%C3%A1cara%20(R%24%20199%2C90%2Fm%C3%AAs).%0A%0AEmpresa%3A%20%0ACidade%3A%20%0AWhatsApp%3A%20" style="text-decoration:none"><button class="mini">Patrocinador R$ 199,90</button></a>
+      </div>
+      <p class="muted" style="font-size:12px">Toque no plano pra assinar • Pix mensal • sem fidelidade • preço de lançamento travado por 6 meses</p>
       <a href="mailto:suporteminhafazenda@gmail.com?subject=Quero%20anunciar%20no%20Minha%20Ch%C3%A1cara&body=Ol%C3%A1!%20Quero%20anunciar%20minha%20empresa%20no%20aplicativo%20Minha%20Ch%C3%A1cara.%0A%0AEmpresa%3A%20%0ACidade%3A%20%0AWhatsApp%3A%20" style="text-decoration:none"><button>📣 Quero anunciar</button></a>
       <p class="muted">suporteminhafazenda@gmail.com</p>
     </div>
@@ -451,6 +459,7 @@ db.auth.onAuthStateChange((evento) => {
 });
 
 async function carregarTudo(){
+  rodarVitrine();
   if (!usuario) return;
   await carregarPropriedades();
   if (!propriedadeAtual) return;
@@ -596,6 +605,21 @@ async function enviarFoto(inputId){
   if (error){ aviso("A foto não subiu: " + traduzirErro(error.message), true); return null; }
   return db.storage.from("fotos").getPublicUrl(caminho).data.publicUrl;
 }
+const exemplosAnuncio = [
+  { plano:"Banner • R$ 49,90/mês", titulo:"🌾 Agropecuária Exemplo", texto:"Ração, sementes e ferramentas com entrega na região!", fundo:"linear-gradient(135deg,#2e7d32,#1b5e20)" },
+  { plano:"Destaque • R$ 99,90/mês", titulo:"🐣 Casa de Ração Exemplo", texto:"Pintinhos, ração e medicamentos. Peça pelo WhatsApp!", fundo:"linear-gradient(135deg,#ef6c00,#e65100)" },
+  { plano:"Patrocinador oficial • R$ 199,90/mês", titulo:"👑 Viveiro Exemplo", texto:"Mudas frutíferas e nativas. Patrocinador oficial do Minha Chácara!", fundo:"linear-gradient(135deg,#6a1b9a,#4a148c)" }
+];
+let idxAnuncio = 0;
+function rodarVitrine(){
+  const el = $("vitrine-anuncio"); if (!el) return;
+  const a = exemplosAnuncio[idxAnuncio % exemplosAnuncio.length]; idxAnuncio++;
+  el.style.opacity = 0;
+  setTimeout(()=>{ el.style.background = a.fundo;
+    el.innerHTML = `<small style="opacity:.85">Anúncio • ${a.plano}</small><div style="font-size:19px;font-weight:700;margin:4px 0">${a.titulo}</div><div style="font-size:14px">${a.texto}</div>`;
+    el.style.opacity = 1; }, 250);
+}
+setInterval(rodarVitrine, 4000);
 async function copiarLinkApp(){
   const link = location.origin + location.pathname;
   try { await navigator.clipboard.writeText(link); aviso("Link copiado! Cole na conversa com a sua Muse. 🤖"); }
