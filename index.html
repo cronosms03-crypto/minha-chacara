@@ -95,7 +95,7 @@ nav button.ativo{color:#ffd54f;font-weight:800;background:rgba(255,213,79,.12);b
       <button aria-label="Produção" onclick="mostrar('relatorios')" style="position:absolute;left:80%;bottom:0;width:18%;height:22%;background:transparent;margin:0;padding:0"></button>
     </div>
     <div class="card">
-      <div class="topo"><h2>Minhas propriedades</h2><button class="mini sec" onclick="sair()">Sair</button></div>
+      <div class="topo"><h2>Minhas propriedades</h2><span><button class="mini" onclick="compartilharApp()">📤 Compartilhar app</button> <button class="mini sec" onclick="sair()">Sair</button></span></div>
       <div id="lista-propriedades"><p class="vazio">Carregando…</p></div>
     </div>
     <div class="card">
@@ -332,6 +332,13 @@ async function salvarNovaSenha(){
   aviso("Senha alterada com sucesso! Você já está dentro do aplicativo. 🌱");
   history.replaceState(null, "", location.pathname);
   sessao();
+}
+
+async function compartilharApp(){
+  const texto = "🌱 Conheça o Minha Chácara — aplicativo gratuito pra organizar sua propriedade rural: plantações, animais, estoque, financeiro e produção, tudo no celular. Cadastre-se aqui:";
+  const url = "https://cronosms03-crypto.github.io/minha-chacara/";
+  if (navigator.share){ try{ await navigator.share({title:"Minha Chácara", text:texto, url}); }catch(e){} }
+  else { await navigator.clipboard.writeText(texto + " " + url); aviso("Link copiado! É só colar e mandar pra pessoa. 📤"); }
 }
 async function sair(){ await db.auth.signOut(); }
 
