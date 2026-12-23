@@ -192,6 +192,29 @@ nav button.ativo{color:#ffd54f;font-weight:800;background:rgba(255,213,79,.12);b
       <label>Início</label><input id="lot-data" type="date">
       <button onclick="criarLote()">Salvar lote</button>
     </div>
+    <div class="card"><h3>🐴 Animais com nome (nascimento)</h3><div id="lista-individuais"></div></div>
+    <div class="card">
+      <h3>Registrar nascimento / animal</h3>
+      <label>Nome do animal</label><input id="an-nome" placeholder="Ex.: Estrela, Trovão, Mimosa">
+      <div class="linha">
+        <div><label>Espécie</label><select id="an-especie"><option>🐄 Vaca/Boi</option><option>🐴 Cavalo/Égua</option><option>🐷 Porco</option><option>🐐 Cabra</option><option>🐑 Ovelha</option><option>🐔 Galinha</option><option>🐶 Cachorro</option><option>🐾 Outro</option></select></div>
+        <div><label>Sexo</label><select id="an-sexo"><option value="femea">Fêmea</option><option value="macho">Macho</option></select></div>
+      </div>
+      <div class="linha">
+        <div><label>Data de nascimento</label><input id="an-nasc" type="date"></div>
+        <div><label>Peso (kg)</label><input id="an-peso" type="number" step="any" inputmode="decimal" placeholder="Opcional"></div>
+      </div>
+      <div class="linha">
+        <div><label>Raça</label><input id="an-raca" placeholder="Ex.: Nelore, Mangalarga"></div>
+        <div><label>Cor</label><input id="an-cor" placeholder="Ex.: Baio, malhado"></div>
+      </div>
+      <div class="linha">
+        <div><label>Mãe</label><input id="an-mae" placeholder="Nome da mãe"></div>
+        <div><label>Pai</label><input id="an-pai" placeholder="Nome do pai"></div>
+      </div>
+      <label>Observação</label><input id="an-obs" placeholder="Opcional">
+      <button onclick="criarAnimal()">Salvar animal</button>
+    </div>
     <div class="card">
       <h3>Registrar produção / ocorrência</h3>
       <label>Tipo</label>
@@ -500,6 +523,26 @@ async function carregarAnimais(){
   lista("lista-registros", recs, r => `<div class="item"><div><b>${tipoRec[r.record_type]||r.record_type}: ${r.quantity}</b>
     <small>${r.record_date.split("-").reverse().join("/")}${r.notes ? " • "+esc(r.notes) : ""}</small></div></div>`,
     "Nenhum registro ainda.");
+  const { data: inds } = await db.from("animals").select("*").eq("property_id", propriedadeAtual).order("birth_date",{ascending:false});
+  cache.animals = inds||[];
+  const idade = d => { if(!d) return ""; const dias = Math.floor((Date.now()-new Date(d+"T12:00"))/86400000);
+    if (dias < 0) return ""; if (dias < 30) return dias+" dias"; const m = Math.floor(dias/30);
+    if (m < 24) return m+(m===1?" mês":" meses"); const a = Math.floor(m/12); return a+(a===1?" ano":" anos"); };
+  lista("lista-individuais", inds, a => `<div class="item"><div><b>${esc(a.species)} ${esc(a.name)}</b> ${a.sex==="femea"?"♀":"♂"}
+    <small>${a.birth_date ? "nasceu "+a.birth_date.split("-").reverse().join("/")+" ("+idade(a.birth_date)+")" : "sem data"}${a.breed ? " • "+esc(a.breed) : ""}${a.color ? " • "+esc(a.color) : ""}${a.weight_kg ? " • "+a.weight_kg+" kg" : ""}${a.mother_name ? " • mãe: "+esc(a.mother_name) : ""}${a.father_name ? " • pai: "+esc(a.father_name) : ""}${a.status!=="vivo" ? " • "+a.status : ""}</small></div>
+    <span><button class="mini perigo" onclick="apagar('animals','${a.id}')">Excluir</button></span></div>`,
+    "Nenhum animal com nome ainda. Registre o nascimento abaixo.");
+}
+async function criarAnimal(){
+  if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
+  const nome = $("an-nome").value.trim(); if (!nome) return aviso("Informe o nome do animal.", true);
+  const { error } = await salvar("animals", { name: nome, species: $("an-especie").value, sex: $("an-sexo").value,
+    birth_date: $("an-nasc").value || null, weight_kg: $("an-peso").value ? Number($("an-peso").value) : null,
+    breed: $("an-raca").value.trim() || null, color: $("an-cor").value.trim() || null,
+    mother_name: $("an-mae").value.trim() || null, father_name: $("an-pai").value.trim() || null,
+    notes: $("an-obs").value.trim() || null });
+  if (error) return aviso(traduzirErro(error.message), true);
+  $("an-nome").value=""; aviso("Animal salvo! 🐴"); carregarTudo();
 }
 async function criarLote(){
   if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
