@@ -36,7 +36,7 @@ button.perigo{background:#fdecea;color:var(--erro)}
 .msg.ok{background:#e6f4e3;color:var(--verde);display:block}
 .msg.err{background:#fdecea;color:var(--erro);display:block}
 nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--borda);display:none;z-index:10}
-nav .grade{display:grid;grid-template-columns:repeat(6,1fr);max-width:640px;margin:0 auto}
+nav .grade{display:grid;grid-template-columns:repeat(7,1fr);max-width:640px;margin:0 auto}
 nav button{background:none;color:var(--muted);font-size:11px;padding:9px 2px;margin:0;border-radius:0;font-weight:500}
 nav button span{display:block;font-size:20px;margin-bottom:2px}
 nav button.ativo{color:var(--verde);font-weight:700}
@@ -193,6 +193,15 @@ nav button.ativo{color:var(--verde);font-weight:700}
       <div id="lista-convites" style="margin-top:10px"></div>
     </div>
   </section>
+
+  <!-- RELATÓRIOS -->
+  <section id="tela-relatorios" class="tela">
+    <div class="card"><h2>📊 Produção</h2><div id="resumo-producao" class="muted">Carregando…</div></div>
+    <div class="card"><h3>🥚 Ovos coletados — últimos 30 dias</h3><canvas id="graf-ovos" width="600" height="300" style="width:100%"></canvas></div>
+    <div class="card"><h3>🐣 Nascimentos x mortes — últimos 6 meses</h3><canvas id="graf-animais" width="600" height="300" style="width:100%"></canvas></div>
+    <div class="card"><h3>💰 Receitas x despesas — últimos 6 meses</h3><canvas id="graf-financeiro" width="600" height="300" style="width:100%"></canvas></div>
+    <div class="card"><h3>🌿 Colheitas registradas</h3><div id="lista-colheitas" class="muted">Nenhuma colheita registrada ainda.</div></div>
+  </section>
 </main>
 
 <nav id="menu">
@@ -202,6 +211,7 @@ nav button.ativo{color:var(--verde);font-weight:700}
     <button data-tela="animais" onclick="mostrar('animais',this)"><span>🐔</span>Animais</button>
     <button data-tela="estoque" onclick="mostrar('estoque',this)"><span>📦</span>Estoque</button>
     <button data-tela="financeiro" onclick="mostrar('financeiro',this)"><span>💰</span>Financeiro</button>
+    <button data-tela="relatorios" onclick="mostrar('relatorios',this)"><span>📊</span>Produção</button>
     <button data-tela="equipe" onclick="mostrar('equipe',this)"><span>👥</span>Equipe</button>
   </div>
 </nav>
@@ -416,6 +426,61 @@ async function criarLancamento(){
   $("fin-desc").value = ""; $("fin-valor").value = ""; aviso("Lançamento salvo! 💰"); carregarTudo();
 }
 const papel = {owner:"Dono",admin:"Administrador",editor:"Editor",viewer:"Somente leitura",member:"Membro"};
+
+function desenharBarras(id, rotulos, series){
+  const c=$(id); if(!c) return; const x=c.getContext("2d");
+  x.clearRect(0,0,c.width,c.height);
+  const max=Math.max(1,...series.flatMap(s=>s.valores));
+  const base=c.height-40, topo=30, area=c.width-20, bw=area/Math.max(1,rotulos.length);
+  x.strokeStyle="#cfd8cf"; x.beginPath(); x.moveTo(10,base); x.lineTo(c.width-10,base); x.stroke();
+  rotulos.forEach((r,i)=>{
+    series.forEach((s,j)=>{
+      const v=s.valores[i]||0, h=(base-topo)*(v/max), w=Math.max(4,(bw-8)/series.length);
+      x.fillStyle=s.cor; x.fillRect(10+i*bw+4+j*w, base-h, w-2, h);
+      if(v>0){ x.fillStyle="#333"; x.font="16px sans-serif"; x.textAlign="center"; x.fillText(v, 10+i*bw+4+j*w+w/2, base-h-4); }
+    });
+    x.fillStyle="#666"; x.font="15px sans-serif"; x.textAlign="center";
+    x.fillText(r, 10+i*bw+bw/2, base+22);
+  });
+  series.forEach((s,j)=>{ x.fillStyle=s.cor; x.fillRect(10+j*170,6,16,16);
+    x.fillStyle="#333"; x.font="16px sans-serif"; x.textAlign="left"; x.fillText(s.nome,30+j*170,20); });
+}
+async function carregarRelatorios(){
+  if(!propriedadeAtual) return;
+  const desde30=new Date(Date.now()-29*864e5).toISOString().slice(0,10);
+  const desde6m=new Date(Date.now()-182*864e5).toISOString().slice(0,10);
+  const [rec,fin,col]=await Promise.all([
+    db.from("animal_records").select("*").eq("property_id",propriedadeAtual).gte("record_date",desde6m),
+    db.from("financial_transactions").select("*").eq("property_id",propriedadeAtual).gte("transaction_date",desde6m),
+    db.from("crop_activities").select("*").eq("property_id",propriedadeAtual).eq("activity_type","harvest").order("activity_date",{ascending:false}).limit(20)
+  ]);
+  const registros=rec.data||[], lanc=fin.data||[];
+  const ovos30=registros.filter(r=>r.record_type==="eggs"&&r.record_date>=desde30);
+  const totalOvos=ovos30.reduce((a,r)=>a+Number(r.quantity||0),0);
+  const nasc=registros.filter(r=>r.record_type==="birth").reduce((a,r)=>a+Number(r.quantity||0),0);
+  const mortes=registros.filter(r=>r.record_type==="death"||r.record_type==="loss").reduce((a,r)=>a+Number(r.quantity||0),0);
+  $("resumo-producao").innerHTML=`🥚 <b>${totalOvos}</b> ovos nos últimos 30 dias &nbsp;·&nbsp; 🐣 <b>${nasc}</b> nascimentos &nbsp;·&nbsp; <b>${mortes}</b> mortes/perdas (6 meses)`;
+  // ovos por semana (5 semanas)
+  const rotS=[],valS=[];
+  for(let i=4;i>=0;i--){ const ini=new Date(Date.now()-(i*7+6)*864e5), fim=new Date(Date.now()-i*7*864e5);
+    rotS.push(ini.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"}));
+    valS.push(ovos30.filter(r=>{const d=new Date(r.record_date+"T12:00");return d>=ini&&d<=fim;}).reduce((a,r)=>a+Number(r.quantity||0),0)); }
+  desenharBarras("graf-ovos",rotS,[{nome:"Ovos/semana",cor:"#f9a825",valores:valS}]);
+  // meses
+  const rotM=[],vN=[],vM=[],vR=[],vD=[];
+  for(let i=5;i>=0;i--){ const d=new Date(); d.setMonth(d.getMonth()-i);
+    const chave=d.toISOString().slice(0,7);
+    rotM.push(d.toLocaleDateString("pt-BR",{month:"short"}).replace(".",""));
+    vN.push(registros.filter(r=>r.record_type==="birth"&&r.record_date.startsWith(chave)).reduce((a,r)=>a+Number(r.quantity||0),0));
+    vM.push(registros.filter(r=>(r.record_type==="death"||r.record_type==="loss")&&r.record_date.startsWith(chave)).reduce((a,r)=>a+Number(r.quantity||0),0));
+    vR.push(lanc.filter(r=>r.transaction_type==="income"&&r.transaction_date.startsWith(chave)).reduce((a,r)=>a+Number(r.amount||0),0));
+    vD.push(lanc.filter(r=>r.transaction_type==="expense"&&r.transaction_date.startsWith(chave)).reduce((a,r)=>a+Number(r.amount||0),0)); }
+  desenharBarras("graf-animais",rotM,[{nome:"Nascimentos",cor:"#2e7d32",valores:vN},{nome:"Mortes/perdas",cor:"#c62828",valores:vM}]);
+  desenharBarras("graf-financeiro",rotM,[{nome:"Receitas R$",cor:"#2e7d32",valores:vR},{nome:"Despesas R$",cor:"#c62828",valores:vD}]);
+  const colheitas=col.data||[];
+  if(colheitas.length) $("lista-colheitas").innerHTML=colheitas.map(c=>`<div class="item"><span>${fmtData(c.activity_date)} — ${esc(c.notes||"Colheita")}</span><b>${c.quantity??""} ${esc(c.unit||"")}</b></div>`).join("");
+}
+
 async function carregarEquipe(){
   const { data } = await db.from("property_members").select("*").eq("property_id", propriedadeAtual);
   lista("lista-membros", data, m => `<div class="item"><div><b>${m.user_id === usuario.id ? "Você" : "Colaborador"}</b>
