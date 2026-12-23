@@ -151,6 +151,12 @@ nav button.ativo{color:#ffd54f;font-weight:800;background:rgba(255,213,79,.12);b
       <p class="muted" style="text-align:center">suporteminhafazenda@gmail.com</p>
     </div>
     <div class="card" style="text-align:center">
+      <h3>🤖 Use com a sua Muse</h3>
+      <p class="muted">Você tem a Muse, a assistente pessoal da Meta? Copie o link do Minha Chácara e mande pra ela: ela abre o site e te ajuda a cadastrar plantações, animais e organizar sua chácara junto com você.</p>
+      <button onclick="copiarLinkApp()">📋 Copiar link do aplicativo</button>
+      <p style="word-break:break-all;font-size:13px"><b>minha-chacara-app.github.io/minha-chacara</b></p>
+    </div>
+    <div class="card" style="text-align:center">
       <h3>💾 Backup dos meus dados</h3>
       <p class="muted">Baixe uma cópia de tudo que você cadastrou nesta propriedade: plantações, animais, saúde, estoque, financeiro e tarefas.</p>
       <button onclick="baixarBackup()">💾 Baixar backup</button>
@@ -589,6 +595,11 @@ async function enviarFoto(inputId){
   const { error } = await db.storage.from("fotos").upload(caminho, arquivo, { upsert:false });
   if (error){ aviso("A foto não subiu: " + traduzirErro(error.message), true); return null; }
   return db.storage.from("fotos").getPublicUrl(caminho).data.publicUrl;
+}
+async function copiarLinkApp(){
+  const link = location.origin + location.pathname;
+  try { await navigator.clipboard.writeText(link); aviso("Link copiado! Cole na conversa com a sua Muse. 🤖"); }
+  catch(e){ aviso("Link do aplicativo: " + link); }
 }
 async function baixarBackup(){
   if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
