@@ -117,6 +117,16 @@ nav button.ativo{color:#ffd54f;font-weight:800;background:rgba(255,213,79,.12);b
         <div><div class="num" id="res-saldo">R$ 0</div><div class="rotulo">Saldo financeiro</div></div>
       </div>
     </div>
+    <div class="card">
+      <h3>🗓️ Calendário e tarefas</h3>
+      <div id="lista-tarefas"><p class="vazio">Carregando…</p></div>
+      <label>Nova tarefa</label><input id="task-titulo" placeholder="Ex.: Vacinar as galinhas">
+      <div class="linha">
+        <div><label>Data</label><input id="task-data" type="date"></div>
+        <div><label>Tipo</label><select id="task-cat"><option>Plantações</option><option>Animais</option><option>Gestão</option><option>Outro</option></select></div>
+      </div>
+      <button onclick="criarTarefa()">Salvar tarefa</button>
+    </div>
   </section>
 
   <!-- PLANTAÇÕES -->
@@ -349,7 +359,7 @@ async function sessao(){
   $("subtitulo").textContent = usuario ? usuario.email : "Gestão da sua propriedade rural";
   document.querySelectorAll(".tela").forEach(t => t.classList.remove("ativa"));
   $("tela-" + (usuario ? "inicio" : "auth")).classList.add("ativa");
-  if (usuario) carregarTudo();
+  if (usuario){ carregarTudo(); verificarConvite(); sincronizarFila(); }
 }
 db.auth.onAuthStateChange((evento) => {
   if (evento === "PASSWORD_RECOVERY"){
@@ -421,7 +431,11 @@ async function salvar(tabela, dados){
     if (!error) delete editando[tabela];
     return { error };
   }
-  return db.from(tabela).insert({ property_id: propriedadeAtual, ...dados });
+  const registro = { property_id: propriedadeAtual, ...dados };
+  if (!navigator.onLine){ enfileirar(tabela, registro); return { error: null }; }
+  const r = await db.from(tabela).insert(registro);
+  if (r.error && /Failed to fetch|NetworkError/i.test(r.error.message)){ enfileirar(tabela, registro); return { error: null }; }
+  return r;
 }
 async function apagar(tabela, id){
   if (!confirm("Excluir este registro?")) return;
@@ -472,7 +486,7 @@ async function criarLote(){
 }
 async function criarRegistro(){
   if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
-  const { error } = await db.from("animal_records").insert({ property_id: propriedadeAtual,
+  const { error } = await salvar("animal_records", {
     record_type: $("rec-tipo").value, quantity: Number($("rec-qtd").value || 0),
     record_date: $("rec-data").value || hoje(), notes: $("rec-obs").value.trim() || null });
   if (error) return aviso(traduzirErro(error.message), true);
@@ -515,6 +529,30 @@ async function criarLancamento(){
     transaction_date: $("fin-data").value || hoje(), is_paid: true });
   if (error) return aviso(traduzirErro(error.message), true);
   $("fin-desc").value = ""; $("fin-valor").value = ""; aviso("Lançamento salvo! 💰"); carregarTudo();
+}
+
+async function carregarTarefas(){
+  const { data, error } = await db.from("tasks").select("*").eq("property_id", propriedadeAtual).order("due_date");
+  if (error){ $("lista-tarefas").innerHTML = `<p class="vazio">${esc(traduzirErro(error.message))}</p>`; return; }
+  const hj = hoje();
+  lista("lista-tarefas", data, t => `<div class="item"><div><b style="${t.is_done ? "text-decoration:line-through;opacity:.6" : ""}">${esc(t.title)}</b>
+    <small>${esc(t.category||"")} • ${t.due_date.split("-").reverse().join("/")}${!t.is_done && t.due_date < hj ? " • ⚠️ atrasada" : (!t.is_done && t.due_date === hj ? " • 🔔 hoje" : "")}</small></div>
+    <span><button class="mini sec" onclick="concluirTarefa('${t.id}', ${!t.is_done})">${t.is_done ? "Reabrir" : "✅ Feita"}</button>
+    <button class="mini perigo" onclick="apagar('tasks','${t.id}')">Excluir</button></span></div>`,
+    "Nenhuma tarefa. Crie a primeira abaixo. 🗓️");
+}
+async function criarTarefa(){
+  if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
+  const titulo = $("task-titulo").value.trim(); if (!titulo) return aviso("Informe a tarefa.", true);
+  const { error } = await salvar("tasks", { title: titulo,
+    category: $("task-cat").value, due_date: $("task-data").value || hoje(), created_by: usuario.id });
+  if (error) return aviso(traduzirErro(error.message), true);
+  $("task-titulo").value = ""; aviso("Tarefa salva! 🗓️"); carregarTarefas();
+}
+async function concluirTarefa(id, feita){
+  const { error } = await db.from("tasks").update({ is_done: feita }).eq("id", id);
+  if (error) return aviso(traduzirErro(error.message), true);
+  carregarTarefas();
 }
 const papel = {owner:"Dono",admin:"Administrador",editor:"Editor",viewer:"Somente leitura",member:"Membro"};
 
@@ -580,9 +618,48 @@ async function carregarEquipe(){
   const { data: convs } = await db.from("invitations").select("*").eq("property_id", propriedadeAtual)
     .order("created_at",{ascending:false});
   lista("lista-convites", convs, c => `<div class="item"><div><b>${esc(c.invited_email)}</b>
-    <small>${papel[c.role]||c.role} • ${c.status === "pending" ? "aguardando" : c.status}</small></div></div>`,
+    <small>${papel[c.role]||c.role} • ${c.status === "pending" ? "aguardando" : c.status}</small></div>
+    ${c.status === "pending" ? `<button class="mini" onclick="compartilharConvite('${c.token}')">📤 Link do convite</button>` : ""}</div>`,
     "Nenhum convite enviado.");
 }
+
+async function compartilharConvite(token){
+  const url = location.origin + location.pathname + "?convite=" + token;
+  const texto = "🌱 Você foi convidado para o Minha Chácara! Crie sua conta com este mesmo e-mail e abra o link para entrar na propriedade:";
+  if (navigator.share){ try{ await navigator.share({title:"Convite Minha Chácara", text:texto, url}); }catch(e){} }
+  else { await navigator.clipboard.writeText(texto + " " + url); aviso("Link do convite copiado! 📤"); }
+}
+async function verificarConvite(){
+  const token = new URLSearchParams(location.search).get("convite") || localStorage.getItem("mc_convite");
+  if (!token || !usuario) { if (token) localStorage.setItem("mc_convite", token); return; }
+  const { data, error } = await db.rpc("accept_invitation", { p_token: token });
+  localStorage.removeItem("mc_convite");
+  history.replaceState(null, "", location.pathname);
+  if (error) return aviso(traduzirErro(error.message), true);
+  const msgs = { ok:"Convite aceito! Você entrou na propriedade. 🎉", email_diferente:"Este convite é para outro e-mail. Entre com o e-mail convidado.",
+    expirado:"Este convite expirou. Peça um novo.", ja_usado:"Este convite já foi usado.", nao_encontrado:"Convite não encontrado." };
+  aviso(msgs[data] || "Convite processado.", data !== "ok");
+  if (data === "ok") carregarTudo();
+}
+// Fila offline: registros criados sem internet sincronizam quando voltar
+function enfileirar(tabela, dados){
+  const fila = JSON.parse(localStorage.getItem("mc_fila") || "[]");
+  fila.push({ tabela, dados }); localStorage.setItem("mc_fila", JSON.stringify(fila));
+  aviso("Sem internet: registro guardado no celular e será enviado quando a conexão voltar. 📴");
+}
+async function sincronizarFila(){
+  if (!navigator.onLine || !usuario) return;
+  let fila = JSON.parse(localStorage.getItem("mc_fila") || "[]");
+  if (!fila.length) return;
+  const restantes = [];
+  for (const item of fila){
+    const { error } = await db.from(item.tabela).insert(item.dados);
+    if (error) restantes.push(item);
+  }
+  localStorage.setItem("mc_fila", JSON.stringify(restantes));
+  if (fila.length > restantes.length){ aviso("Registros offline sincronizados! ✅"); carregarTudo(); }
+}
+window.addEventListener("online", sincronizarFila);
 async function criarConvite(){
   if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
   const email = $("conv-email").value.trim(); if (!email) return aviso("Informe o e-mail.", true);
