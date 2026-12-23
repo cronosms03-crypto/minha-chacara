@@ -67,6 +67,18 @@ nav button.ativo{color:var(--verde);font-weight:700}
       <label>Senha</label><input id="auth-senha" type="password" autocomplete="current-password" placeholder="Sua senha">
       <button id="auth-btn" onclick="autenticar()">Entrar</button>
       <button class="sec" onclick="alternarAuth()" id="auth-alternar">Ainda não tenho conta — cadastrar</button>
+      <button class="sec" onclick="esqueciSenha()">🔑 Esqueci minha senha</button>
+      <button class="sec" onclick="reenviarConfirmacao()">✉️ Reenviar e-mail de confirmação</button>
+    </div>
+  </section>
+
+  <section id="tela-nova-senha" class="tela">
+    <div class="card">
+      <h2>🔑 Criar nova senha</h2>
+      <p class="muted">Você chegou pelo link de recuperação. Escolha uma senha nova com pelo menos 6 caracteres.</p>
+      <label>Nova senha</label><input id="nova-senha" type="password" autocomplete="new-password" placeholder="Nova senha">
+      <label>Repita a nova senha</label><input id="nova-senha2" type="password" autocomplete="new-password" placeholder="Repita a senha">
+      <button onclick="salvarNovaSenha()">Salvar nova senha</button>
     </div>
   </section>
 
@@ -286,6 +298,31 @@ async function autenticar(){
     }
   }catch(e){ aviso(traduzirErro(e.message), true); }
 }
+
+async function esqueciSenha(){
+  const email = $("auth-email").value.trim();
+  if (!email) return aviso("Digite seu e-mail no campo acima e toque de novo em Esqueci minha senha.", true);
+  const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  if (error) return aviso(traduzirErro(error.message), true);
+  aviso("Enviamos um link de recuperação para " + email + ". Abra seu e-mail e toque no link para criar uma senha nova.");
+}
+async function reenviarConfirmacao(){
+  const email = $("auth-email").value.trim();
+  if (!email) return aviso("Digite seu e-mail no campo acima e toque de novo.", true);
+  const { error } = await db.auth.resend({ type: "signup", email });
+  if (error) return aviso(traduzirErro(error.message), true);
+  aviso("E-mail de confirmação reenviado para " + email + ". Confira também o spam.");
+}
+async function salvarNovaSenha(){
+  const s1 = $("nova-senha").value, s2 = $("nova-senha2").value;
+  if (s1.length < 6) return aviso("A senha precisa ter pelo menos 6 caracteres.", true);
+  if (s1 !== s2) return aviso("As duas senhas não são iguais. Confira e tente de novo.", true);
+  const { error } = await db.auth.updateUser({ password: s1 });
+  if (error) return aviso(traduzirErro(error.message), true);
+  aviso("Senha alterada com sucesso! Você já está dentro do aplicativo. 🌱");
+  history.replaceState(null, "", location.pathname);
+  sessao();
+}
 async function sair(){ await db.auth.signOut(); }
 
 async function sessao(){
@@ -297,7 +334,15 @@ async function sessao(){
   $("tela-" + (usuario ? "inicio" : "auth")).classList.add("ativa");
   if (usuario) carregarTudo();
 }
-db.auth.onAuthStateChange(() => sessao());
+db.auth.onAuthStateChange((evento) => {
+  if (evento === "PASSWORD_RECOVERY"){
+    document.querySelectorAll(".tela").forEach(t => t.classList.remove("ativa"));
+    $("tela-nova-senha").classList.add("ativa");
+    $("menu").style.display = "none";
+    return;
+  }
+  sessao();
+});
 
 async function carregarTudo(){
   if (!usuario) return;
