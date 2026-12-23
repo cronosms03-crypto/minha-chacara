@@ -286,6 +286,7 @@ async function criarPropriedade(){
   const nome = $("prop-nome").value.trim();
   if (!nome) return aviso("Dê um nome à propriedade.", true);
   const { data, error } = await db.from("properties").insert({
+    owner_id: usuario.id,
     name: nome, city: $("prop-cidade").value.trim() || null,
     state: $("prop-uf").value.trim().toUpperCase() || null,
     area_hectares: $("prop-area").value || null }).select().single();
