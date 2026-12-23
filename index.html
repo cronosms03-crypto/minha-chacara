@@ -127,6 +127,13 @@ nav button.ativo{color:#ffd54f;font-weight:800;background:rgba(255,213,79,.12);b
       </div>
       <button onclick="criarTarefa()">Salvar tarefa</button>
     </div>
+    <div class="card" style="text-align:center">
+      <h3>❤️ Apoie o Minha Chácara</h3>
+      <p class="muted">O aplicativo é gratuito pra todo mundo. Se ele te ajuda e você quiser apoiar o projeto, pode fazer uma doação de qualquer valor no Pix. Obrigado! 🌱</p>
+      <p style="word-break:break-all;font-size:13px"><b>324fbe57-7aa2-4df8-8695-e35c579e36eb</b></p>
+      <button onclick="copiarPix()">📋 Copiar chave Pix</button>
+    </div>
+
   </section>
 
   <!-- PLANTAÇÕES -->
@@ -623,6 +630,11 @@ async function carregarEquipe(){
     "Nenhum convite enviado.");
 }
 
+
+async function copiarPix(){
+  try{ await navigator.clipboard.writeText("324fbe57-7aa2-4df8-8695-e35c579e36eb"); aviso("Chave Pix copiada! Obrigado pelo apoio ❤️"); }
+  catch(e){ aviso("Toque e segure na chave para copiar.", true); }
+}
 async function compartilharConvite(token){
   const url = location.origin + location.pathname + "?convite=" + token;
   const texto = "🌱 Você foi convidado para o Minha Chácara! Crie sua conta com este mesmo e-mail e abra o link para entrar na propriedade:";
