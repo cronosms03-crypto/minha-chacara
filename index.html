@@ -53,6 +53,7 @@ nav button.ativo{color:var(--verde);font-weight:700}
   <h1>🌱 Minha Chácara</h1>
   <p id="subtitulo">Gestão da sua propriedade rural</p>
 </header>
+<div id="banner-offline" style="display:none;background:#f9a825;color:#333;text-align:center;padding:8px;font-weight:600">📴 Sem internet — você está vendo o aplicativo guardado no celular. Os registros novos sincronizam quando a conexão voltar.</div>
 <main>
   <div id="msg" class="msg"></div>
 
@@ -564,6 +565,13 @@ document.addEventListener("click", async (e) => {
     e.target.style.display = "none";
   }
 });
+</script>
+<script>
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+function atualizarConexao(){ const b=document.getElementById("banner-offline"); if(b) b.style.display = navigator.onLine ? "none" : "block"; }
+window.addEventListener("online", atualizarConexao);
+window.addEventListener("offline", atualizarConexao);
+atualizarConexao();
 </script>
 </body>
 </html>
