@@ -229,6 +229,24 @@ nav button.ativo{color:#ffd54f;font-weight:800;background:rgba(255,213,79,.12);b
       <button onclick="criarRegistro()">Salvar registro</button>
       <div id="lista-registros" style="margin-top:10px"></div>
     </div>
+    <div class="card"><h3>💉 Saúde dos animais</h3><div id="lista-saude"></div></div>
+    <div class="card">
+      <h3>Registrar vacina / remédio</h3>
+      <label>Animal ou lote</label><input id="sau-animal" placeholder="Ex.: Mimosa, lote de galinhas, todo o gado">
+      <div class="linha">
+        <div><label>Tipo</label><select id="sau-tipo"><option value="vacina">💉 Vacina</option><option value="vermifugo">🪱 Vermífugo</option><option value="remedio">💊 Remédio</option><option value="vitamina">🧪 Vitamina</option><option value="outro">🐾 Outro</option></select></div>
+        <div><label>Produto</label><input id="sau-produto" placeholder="Ex.: Aftosa, ivermectina"></div>
+      </div>
+      <div class="linha">
+        <div><label>Data aplicada</label><input id="sau-data" type="date"></div>
+        <div><label>Próxima dose</label><input id="sau-proxima" type="date"></div>
+      </div>
+      <div class="linha">
+        <div><label>Dose</label><input id="sau-dose" placeholder="Ex.: 2 ml, 1 comprimido"></div>
+        <div><label>Observação</label><input id="sau-obs" placeholder="Opcional"></div>
+      </div>
+      <button onclick="criarSaude()">Salvar saúde</button>
+    </div>
   </section>
 
   <!-- ESTOQUE -->
@@ -308,7 +326,7 @@ const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 let cache = {}, editando = {}; let usuario = null, propriedadeAtual = localStorage.getItem("mc_propriedade") || null, modoCadastro = false;
 const $ = id => document.getElementById(id);
 const hoje = () => new Date().toISOString().slice(0,10);
-["crop-data","lot-data","rec-data","fin-data"].forEach(id => $(id).value = hoje());
+["crop-data","lot-data","rec-data","fin-data","sau-data"].forEach(id => $(id).value = hoje());
 const brl = v => Number(v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -532,6 +550,26 @@ async function carregarAnimais(){
     <small>${a.birth_date ? "nasceu "+a.birth_date.split("-").reverse().join("/")+" ("+idade(a.birth_date)+")" : "sem data"}${a.breed ? " • "+esc(a.breed) : ""}${a.color ? " • "+esc(a.color) : ""}${a.weight_kg ? " • "+a.weight_kg+" kg" : ""}${a.mother_name ? " • mãe: "+esc(a.mother_name) : ""}${a.father_name ? " • pai: "+esc(a.father_name) : ""}${a.status!=="vivo" ? " • "+a.status : ""}</small></div>
     <span><button class="mini perigo" onclick="apagar('animals','${a.id}')">Excluir</button></span></div>`,
     "Nenhum animal com nome ainda. Registre o nascimento abaixo.");
+  const { data: sau } = await db.from("animal_health").select("*").eq("property_id", propriedadeAtual)
+    .order("next_dose_on",{ascending:true,nullsFirst:false}).limit(20);
+  const tipoSau = {vacina:"💉 Vacina",vermifugo:"🪱 Vermífugo",remedio:"💊 Remédio",vitamina:"🧪 Vitamina",outro:"🐾 Outro"};
+  const fmt = d => d ? d.split("-").reverse().join("/") : "";
+  lista("lista-saude", sau, s => { const atrasada = s.next_dose_on && s.next_dose_on < hoje();
+    const ehHoje = s.next_dose_on === hoje();
+    return `<div class="item"><div><b>${tipoSau[s.treatment_type]||s.treatment_type} — ${esc(s.animal_name)}</b>
+    <small>${s.product ? esc(s.product)+" • " : ""}aplicado ${fmt(s.applied_on)}${s.dose ? " • "+esc(s.dose) : ""}${s.next_dose_on ? " • próxima dose "+fmt(s.next_dose_on)+(atrasada?" ⚠️ atrasada":ehHoje?" 🔔 hoje":"") : ""}${s.notes ? " • "+esc(s.notes) : ""}</small></div>
+    <span><button class="mini perigo" onclick="apagar('animal_health','${s.id}')">Excluir</button></span></div>`; },
+    "Nenhuma vacina ou remédio registrado ainda.");
+}
+async function criarSaude(){
+  if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
+  const animal = $("sau-animal").value.trim(); if (!animal) return aviso("Informe o animal ou lote.", true);
+  const { error } = await salvar("animal_health", { animal_name: animal,
+    treatment_type: $("sau-tipo").value, product: $("sau-produto").value.trim() || null,
+    applied_on: $("sau-data").value || hoje(), next_dose_on: $("sau-proxima").value || null,
+    dose: $("sau-dose").value.trim() || null, notes: $("sau-obs").value.trim() || null });
+  if (error) return aviso(traduzirErro(error.message), true);
+  $("sau-animal").value=""; $("sau-produto").value=""; aviso("Saúde salva! 💉"); carregarTudo();
 }
 async function criarAnimal(){
   if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
