@@ -247,7 +247,7 @@ nav button.ativo{color:#ffd54f;font-weight:800;background:rgba(255,213,79,.12);b
 const SUPABASE_URL = "https://lsqltivehwlnsgskqszd.supabase.co";
 const SUPABASE_KEY = "sb_publishable_39O5Vw5sWEcS8ThRryhiYA_f15V99QX";
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-let usuario = null, propriedadeAtual = localStorage.getItem("mc_propriedade") || null, modoCadastro = false;
+let cache = {}, editando = {}; let usuario = null, propriedadeAtual = localStorage.getItem("mc_propriedade") || null, modoCadastro = false;
 const $ = id => document.getElementById(id);
 const hoje = () => new Date().toISOString().slice(0,10);
 ["crop-data","lot-data","rec-data","fin-data"].forEach(id => $(id).value = hoje());
@@ -369,7 +369,7 @@ async function carregarTudo(){
 }
 async function carregarPropriedades(){
   const { data, error } = await db.from("properties").select("*").order("created_at");
-  const el = $("lista-propriedades");
+  cache.properties=data||[]; const el = $("lista-propriedades");
   if (error){ el.innerHTML = `<p class="vazio">${esc(error.message)}</p>`; return; }
   if (!data.length){ el.innerHTML = `<p class="vazio">Nenhuma propriedade ainda. Cadastre a primeira abaixo. 🌱</p>`; propriedadeAtual = null; return; }
   if (!data.some(p => p.id === propriedadeAtual)) propriedadeAtual = data[0].id;
@@ -377,8 +377,7 @@ async function carregarPropriedades(){
   el.innerHTML = data.map(p => `
     <div class="item"><div><b>${esc(p.name)}</b>
     <small>${esc([p.city,p.state].filter(Boolean).join(" - "))}${p.area_hectares ? " • "+p.area_hectares+" ha" : ""}</small></div>
-    ${p.id === propriedadeAtual ? '<span class="badge">Selecionada</span>'
-      : `<button class="mini sec" onclick="selecionarPropriedade('${p.id}')">Usar esta</button>`}</div>`).join("");
+    <span>${p.id === propriedadeAtual ? '<span class="badge">Selecionada</span>' : `<button class="mini sec" onclick="selecionarPropriedade('${p.id}')">Usar esta</button>`} <button class="mini sec" onclick="editar('properties','${p.id}')">✏️ Editar</button></span></div>`).join("");
   const atual = data.find(p => p.id === propriedadeAtual);
   $("resumo-card").style.display = "block";
   $("resumo-titulo").textContent = "Resumo — " + atual.name;
@@ -387,17 +386,42 @@ function selecionarPropriedade(id){ propriedadeAtual = id; localStorage.setItem(
 async function criarPropriedade(){
   const nome = $("prop-nome").value.trim();
   if (!nome) return aviso("Dê um nome à propriedade.", true);
-  const { data, error } = await db.from("properties").insert({
-    owner_id: usuario.id,
-    name: nome, city: $("prop-cidade").value.trim() || null,
+  const dadosProp = { name: nome, city: $("prop-cidade").value.trim() || null,
     state: $("prop-uf").value.trim().toUpperCase() || null,
-    area_hectares: $("prop-area").value || null }).select().single();
+    area_hectares: $("prop-area").value || null };
+  let data, error;
+  if (editando.properties){ ({ data, error } = await db.from("properties").update(dadosProp).eq("id", editando.properties).select().single()); if(!error) delete editando.properties; }
+  else ({ data, error } = await db.from("properties").insert({ owner_id: usuario.id, ...dadosProp }).select().single());
   if (error) return aviso(traduzirErro(error.message), true);
   propriedadeAtual = data.id; localStorage.setItem("mc_propriedade", data.id);
   $("prop-nome").value = ""; aviso("Propriedade cadastrada! 🌱"); carregarTudo();
 }
 function lista(el, dados, render, vazio){
   $(el).innerHTML = dados?.length ? dados.map(render).join("") : `<p class="vazio">${vazio}</p>`;
+}
+
+const camposEditar = {
+  properties: [["prop-nome","name"],["prop-cidade","city"],["prop-uf","state"],["prop-area","area_hectares"]],
+  crops: [["crop-nome","name"],["crop-variedade","variety"],["crop-qtd","quantity"],["crop-unidade","unit"],["crop-data","planted_on"],["crop-status","status"]],
+  animal_lots: [["lot-especie","species"],["lot-nome","lot_name"],["lot-qtd","quantity"],["lot-data","started_on"]],
+  inventory_items: [["inv-nome","name"],["inv-cat","category"],["inv-qtd","quantity"],["inv-unidade","unit"]],
+  financial_transactions: [["fin-tipo","transaction_type"],["fin-desc","description"],["fin-cat","category"],["fin-valor","amount"],["fin-data","transaction_date"]]
+};
+function editar(tabela, id){
+  const item = (cache[tabela]||[]).find(x => x.id === id); if (!item) return;
+  editando[tabela] = id;
+  camposEditar[tabela].forEach(([campo, chave]) => { const el=$(campo); if(el) el.value = item[chave] ?? ""; });
+  aviso("Editando — altere os campos abaixo e toque em salvar. ✏️");
+  const primeiro = $(camposEditar[tabela][0][0]);
+  primeiro.scrollIntoView({behavior:"smooth", block:"center"}); primeiro.focus();
+}
+async function salvar(tabela, dados){
+  if (editando[tabela]){
+    const { error } = await db.from(tabela).update(dados).eq("id", editando[tabela]);
+    if (!error) delete editando[tabela];
+    return { error };
+  }
+  return db.from(tabela).insert({ property_id: propriedadeAtual, ...dados });
 }
 async function apagar(tabela, id){
   if (!confirm("Excluir este registro?")) return;
@@ -408,16 +432,16 @@ async function apagar(tabela, id){
 const statusCrop = {planned:"Planejado",growing:"Crescendo",producing:"Produzindo",harvested:"Colhido",lost:"Perdido"};
 async function carregarCulturas(){
   const { data } = await db.from("crops").select("*").eq("property_id", propriedadeAtual).order("created_at",{ascending:false});
-  $("res-culturas").textContent = data?.length || 0;
+  cache.crops=data||[]; $("res-culturas").textContent = data?.length || 0;
   lista("lista-culturas", data, c => `<div class="item"><div><b>${esc(c.name)}${c.variety ? " — "+esc(c.variety) : ""}</b>
     <small>${c.quantity ?? ""} ${esc(c.unit||"")} • ${statusCrop[c.status]||c.status}${c.planted_on ? " • plantio "+c.planted_on.split("-").reverse().join("/") : ""}</small></div>
-    <button class="mini perigo" onclick="apagar('crops','${c.id}')">Excluir</button></div>`,
+    <span><button class="mini sec" onclick="editar('crops','${c.id}')">✏️ Editar</button> <button class="mini perigo" onclick="apagar('crops','${c.id}')">Excluir</button></span></div>`,
     "Nenhuma plantação cadastrada.");
 }
 async function criarCultura(){
   if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
   const nome = $("crop-nome").value.trim(); if (!nome) return aviso("Informe a cultura.", true);
-  const { error } = await db.from("crops").insert({ property_id: propriedadeAtual, name: nome,
+  const { error } = await salvar("crops", { name: nome,
     variety: $("crop-variedade").value.trim() || null, quantity: $("crop-qtd").value || null,
     unit: $("crop-unidade").value.trim() || null, planted_on: $("crop-data").value || null,
     status: $("crop-status").value });
@@ -427,10 +451,10 @@ async function criarCultura(){
 const tipoRec = {eggs:"Ovos",brooding:"Choco natural",birth:"Nascimentos",death:"Mortes",loss:"Perdas",sale:"Vendas",other:"Outro"};
 async function carregarAnimais(){
   const { data } = await db.from("animal_lots").select("*").eq("property_id", propriedadeAtual).order("created_at",{ascending:false});
-  $("res-animais").textContent = (data||[]).reduce((s,l) => s + (l.quantity||0), 0);
+  cache.animal_lots=data||[]; $("res-animais").textContent = (data||[]).reduce((s,l) => s + (l.quantity||0), 0);
   lista("lista-animais", data, l => `<div class="item"><div><b>${esc(l.species)}${l.lot_name ? " — "+esc(l.lot_name) : ""}</b>
     <small>${l.quantity} animais${l.started_on ? " • desde "+l.started_on.split("-").reverse().join("/") : ""}</small></div>
-    <button class="mini perigo" onclick="apagar('animal_lots','${l.id}')">Excluir</button></div>`,
+    <span><button class="mini sec" onclick="editar('animal_lots','${l.id}')">✏️ Editar</button> <button class="mini perigo" onclick="apagar('animal_lots','${l.id}')">Excluir</button></span></div>`,
     "Nenhum lote cadastrado.");
   const { data: recs } = await db.from("animal_records").select("*").eq("property_id", propriedadeAtual)
     .order("record_date",{ascending:false}).limit(10);
@@ -440,7 +464,7 @@ async function carregarAnimais(){
 }
 async function criarLote(){
   if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
-  const { error } = await db.from("animal_lots").insert({ property_id: propriedadeAtual,
+  const { error } = await salvar("animal_lots", {
     species: $("lot-especie").value, lot_name: $("lot-nome").value.trim() || null,
     quantity: Number($("lot-qtd").value || 0), started_on: $("lot-data").value || null });
   if (error) return aviso(traduzirErro(error.message), true);
@@ -456,16 +480,16 @@ async function criarRegistro(){
 }
 async function carregarEstoque(){
   const { data } = await db.from("inventory_items").select("*").eq("property_id", propriedadeAtual).order("name");
-  $("res-estoque").textContent = data?.length || 0;
+  cache.inventory_items=data||[]; $("res-estoque").textContent = data?.length || 0;
   lista("lista-estoque", data, i => `<div class="item"><div><b>${esc(i.name)}</b>
     <small>${esc(i.category||"")} • ${i.quantity} ${esc(i.unit||"")}</small></div>
-    <button class="mini perigo" onclick="apagar('inventory_items','${i.id}')">Excluir</button></div>`,
+    <span><button class="mini sec" onclick="editar('inventory_items','${i.id}')">✏️ Editar</button> <button class="mini perigo" onclick="apagar('inventory_items','${i.id}')">Excluir</button></span></div>`,
     "Estoque vazio.");
 }
 async function criarItem(){
   if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
   const nome = $("inv-nome").value.trim(); if (!nome) return aviso("Informe o item.", true);
-  const { error } = await db.from("inventory_items").insert({ property_id: propriedadeAtual, name: nome,
+  const { error } = await salvar("inventory_items", { name: nome,
     category: $("inv-cat").value.trim() || null, quantity: Number($("inv-qtd").value || 0),
     unit: $("inv-unidade").value.trim() || null });
   if (error) return aviso(traduzirErro(error.message), true);
@@ -474,18 +498,18 @@ async function criarItem(){
 async function carregarFinanceiro(){
   const { data } = await db.from("financial_transactions").select("*").eq("property_id", propriedadeAtual)
     .order("transaction_date",{ascending:false}).limit(30);
-  const saldo = (data||[]).reduce((s,t) => s + (t.transaction_type === "income" ? 1 : -1) * Number(t.amount), 0);
+  cache.financial_transactions=data||[]; const saldo = (data||[]).reduce((s,t) => s + (t.transaction_type === "income" ? 1 : -1) * Number(t.amount), 0);
   $("res-saldo").textContent = brl(saldo);
   lista("lista-financeiro", data, t => `<div class="item"><div><b>${esc(t.description)}</b>
     <small>${esc(t.category||"")} • ${t.transaction_date.split("-").reverse().join("/")}</small></div>
-    <b style="color:${t.transaction_type==="income" ? "var(--verde2)" : "var(--erro)"}">${t.transaction_type==="income" ? "+" : "−"} ${brl(t.amount)}</b></div>`,
+    <span><b style="color:${t.transaction_type==="income" ? "var(--verde2)" : "var(--erro)"}">${t.transaction_type==="income" ? "+" : "−"} ${brl(t.amount)}</b> <button class="mini sec" onclick="editar('financial_transactions','${t.id}')">✏️</button> <button class="mini perigo" onclick="apagar('financial_transactions','${t.id}')">Excluir</button></span></div>`,
     "Nenhum lançamento.");
 }
 async function criarLancamento(){
   if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
   const desc = $("fin-desc").value.trim(), valor = Number(String($("fin-valor").value).replace(",","."));
   if (!desc || !valor) return aviso("Informe descrição e valor.", true);
-  const { error } = await db.from("financial_transactions").insert({ property_id: propriedadeAtual,
+  const { error } = await salvar("financial_transactions", {
     transaction_type: $("fin-tipo").value, description: desc,
     category: $("fin-cat").value.trim() || null, amount: valor,
     transaction_date: $("fin-data").value || hoje(), is_paid: true });
