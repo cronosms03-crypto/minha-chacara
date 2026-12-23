@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b5e20">
+<title>Minha Chácara</title>
+<link rel="manifest" href="manifest.json">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--verde:#1b5e20;--verde2:#2e7d32;--fundo:#f4f7f0;--card:#fff;--texto:#21301f;--muted:#6b7a68;--borda:#dce5d8;--erro:#b71c1c}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--fundo);color:var(--texto);padding-bottom:84px}
+header{background:linear-gradient(135deg,var(--verde),var(--verde2));color:#fff;padding:18px 16px 14px;border-radius:0 0 20px 20px}
+header h1{font-size:22px}header p{opacity:.85;font-size:13px;margin-top:2px}
+main{max-width:640px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--borda);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 1px 4px rgba(0,0,0,.05)}
+.card h2{font-size:17px;margin-bottom:10px}.card h3{font-size:15px;margin-bottom:8px}
+label{font-size:13px;color:var(--muted);display:block;margin:10px 0 4px}
+input,select,textarea{width:100%;padding:12px;border:1px solid var(--borda);border-radius:12px;font-size:16px;background:#fff;color:var(--texto)}
+button{background:var(--verde2);color:#fff;border:0;border-radius:12px;padding:13px 16px;font-size:16px;font-weight:600;width:100%;margin-top:14px;cursor:pointer}
+button.sec{background:#e8f0e4;color:var(--verde)}
+button.mini{width:auto;padding:7px 12px;font-size:13px;margin:0}
+button.perigo{background:#fdecea;color:var(--erro)}
+.linha{display:flex;gap:10px}.linha>*{flex:1}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--borda)}
+.item:last-child{border-bottom:0}
+.item b{display:block;font-size:15px}.item small{color:var(--muted);font-size:13px}
+.vazio{color:var(--muted);font-size:14px;padding:8px 0}
+.msg{padding:12px;border-radius:12px;margin-bottom:12px;font-size:14px;display:none}
+.msg.ok{background:#e6f4e3;color:var(--verde);display:block}
+.msg.err{background:#fdecea;color:var(--erro);display:block}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--borda);display:none;z-index:10}
+nav .grade{display:grid;grid-template-columns:repeat(6,1fr);max-width:640px;margin:0 auto}
+nav button{background:none;color:var(--muted);font-size:11px;padding:9px 2px;margin:0;border-radius:0;font-weight:500}
+nav button span{display:block;font-size:20px;margin-bottom:2px}
+nav button.ativo{color:var(--verde);font-weight:700}
+.tela{display:none}.tela.ativa{display:block}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.num{font-size:24px;font-weight:800;color:var(--verde)}
+.rotulo{font-size:12px;color:var(--muted)}
+.badge{display:inline-block;background:#e8f0e4;color:var(--verde);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600}
+.topo{display:flex;justify-content:space-between;align-items:center;gap:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🌱 Minha Chácara</h1>
+  <p id="subtitulo">Gestão da sua propriedade rural</p>
+</header>
+<main>
+  <div id="msg" class="msg"></div>
+
+  <!-- LOGIN / CADASTRO -->
+  <section id="tela-auth" class="tela ativa">
+    <div class="card">
+      <h2 id="auth-titulo">Entrar</h2>
+      <div id="campo-nome" style="display:none">
+        <label>Seu nome</label><input id="auth-nome" autocomplete="name" placeholder="Nome completo">
+      </div>
+      <label>E-mail</label><input id="auth-email" type="email" autocomplete="email" placeholder="voce@email.com">
+      <label>Senha</label><input id="auth-senha" type="password" autocomplete="current-password" placeholder="Sua senha">
+      <button id="auth-btn" onclick="autenticar()">Entrar</button>
+      <button class="sec" onclick="alternarAuth()" id="auth-alternar">Ainda não tenho conta — cadastrar</button>
+    </div>
+  </section>
+
+  <!-- INÍCIO / PROPRIEDADES -->
+  <section id="tela-inicio" class="tela">
+    <div class="card">
+      <div class="topo"><h2>Minhas propriedades</h2><button class="mini sec" onclick="sair()">Sair</button></div>
+      <div id="lista-propriedades"><p class="vazio">Carregando…</p></div>
+    </div>
+    <div class="card">
+      <h3>Nova propriedade</h3>
+      <label>Nome da chácara</label><input id="prop-nome" placeholder="Ex.: Chácara Capão Seco">
+      <div class="linha">
+        <div><label>Cidade</label><input id="prop-cidade" placeholder="Sidrolândia"></div>
+        <div><label>UF</label><input id="prop-uf" maxlength="2" placeholder="MS"></div>
+      </div>
+      <label>Área (hectares)</label><input id="prop-area" type="number" step="0.0001" inputmode="decimal" placeholder="Ex.: 2.5">
+      <button onclick="criarPropriedade()">Cadastrar propriedade</button>
+    </div>
+    <div class="card" id="resumo-card" style="display:none">
+      <h3 id="resumo-titulo">Resumo</h3>
+      <div class="grid2">
+        <div><div class="num" id="res-culturas">0</div><div class="rotulo">Plantações</div></div>
+        <div><div class="num" id="res-animais">0</div><div class="rotulo">Animais (lotes)</div></div>
+        <div><div class="num" id="res-estoque">0</div><div class="rotulo">Itens em estoque</div></div>
+        <div><div class="num" id="res-saldo">R$ 0</div><div class="rotulo">Saldo financeiro</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PLANTAÇÕES -->
+  <section id="tela-culturas" class="tela">
+    <div class="card"><h2>🌿 Plantações</h2><div id="lista-culturas"></div></div>
+    <div class="card">
+      <h3>Nova plantação</h3>
+      <label>Cultura</label><input id="crop-nome" placeholder="Ex.: Mandioca">
+      <label>Variedade</label><input id="crop-variedade" placeholder="Ex.: Paraguainha branca">
+      <div class="linha">
+        <div><label>Quantidade</label><input id="crop-qtd" type="number" inputmode="decimal" placeholder="188"></div>
+        <div><label>Unidade</label><input id="crop-unidade" placeholder="covas"></div>
+      </div>
+      <label>Data do plantio</label><input id="crop-data" type="date">
+      <label>Status</label>
+      <select id="crop-status">
+        <option value="planned">Planejado</option><option value="growing" selected>Crescendo</option>
+        <option value="producing">Produzindo</option><option value="harvested">Colhido</option><option value="lost">Perdido</option>
+      </select>
+      <button onclick="criarCultura()">Salvar plantação</button>
+    </div>
+  </section>
+
+  <!-- ANIMAIS -->
+  <section id="tela-animais" class="tela">
+    <div class="card"><h2>🐔 Animais</h2><div id="lista-animais"></div></div>
+    <div class="card">
+      <h3>Novo lote</h3>
+      <label>Espécie</label>
+      <select id="lot-especie"><option>Galinhas</option><option>Codornas</option><option>Patinhos</option><option>Outros</option></select>
+      <label>Nome do lote</label><input id="lot-nome" placeholder="Ex.: Lote 1 — poedeiras">
+      <label>Quantidade</label><input id="lot-qtd" type="number" inputmode="numeric" placeholder="25">
+      <label>Início</label><input id="lot-data" type="date">
+      <button onclick="criarLote()">Salvar lote</button>
+    </div>
+    <div class="card">
+      <h3>Registrar produção / ocorrência</h3>
+      <label>Tipo</label>
+      <select id="rec-tipo">
+        <option value="eggs">Ovos coletados</option><option value="brooding">Choco natural (ovos no ninho)</option>
+        <option value="birth">Nascimentos</option><option value="death">Mortes</option>
+        <option value="loss">Perdas</option><option value="sale">Vendas</option><option value="other">Outro</option>
+      </select>
+      <label>Quantidade</label><input id="rec-qtd" type="number" inputmode="numeric" placeholder="12">
+      <label>Data</label><input id="rec-data" type="date">
+      <label>Observação</label><input id="rec-obs" placeholder="Opcional">
+      <button onclick="criarRegistro()">Salvar registro</button>
+      <div id="lista-registros" style="margin-top:10px"></div>
+    </div>
+  </section>
+
+  <!-- ESTOQUE -->
+  <section id="tela-estoque" class="tela">
+    <div class="card"><h2>📦 Estoque</h2><div id="lista-estoque"></div></div>
+    <div class="card">
+      <h3>Novo item</h3>
+      <label>Item</label><input id="inv-nome" placeholder="Ex.: Ração de postura">
+      <label>Categoria</label><input id="inv-cat" placeholder="Ração, sementes, adubo…">
+      <div class="linha">
+        <div><label>Quantidade</label><input id="inv-qtd" type="number" step="any" inputmode="decimal" placeholder="50"></div>
+        <div><label>Unidade</label><input id="inv-unidade" placeholder="kg"></div>
+      </div>
+      <button onclick="criarItem()">Salvar item</button>
+    </div>
+  </section>
+
+  <!-- FINANCEIRO -->
+  <section id="tela-financeiro" class="tela">
+    <div class="card"><h2>💰 Financeiro</h2><div id="lista-financeiro"></div></div>
+    <div class="card">
+      <h3>Novo lançamento</h3>
+      <label>Tipo</label>
+      <select id="fin-tipo"><option value="expense">Despesa</option><option value="income">Receita</option></select>
+      <label>Descrição</label><input id="fin-desc" placeholder="Ex.: Compra de ração">
+      <label>Categoria</label><input id="fin-cat" placeholder="Alimentação animal, venda de ovos…">
+      <div class="linha">
+        <div><label>Valor (R$)</label><input id="fin-valor" type="number" step="0.01" inputmode="decimal" placeholder="120,00"></div>
+        <div><label>Data</label><input id="fin-data" type="date"></div>
+      </div>
+      <button onclick="criarLancamento()">Salvar lançamento</button>
+    </div>
+  </section>
+
+  <!-- EQUIPE -->
+  <section id="tela-equipe" class="tela">
+    <div class="card"><h2>👥 Equipe e permissões</h2><div id="lista-membros"></div></div>
+    <div class="card">
+      <h3>Convidar colaborador</h3>
+      <label>E-mail do convidado</label><input id="conv-email" type="email" placeholder="pessoa@email.com">
+      <label>Permissão</label>
+      <select id="conv-papel">
+        <option value="viewer">Somente leitura</option><option value="editor">Editor (pode registrar)</option>
+        <option value="admin">Administrador</option>
+      </select>
+      <button onclick="criarConvite()">Enviar convite</button>
+      <div id="lista-convites" style="margin-top:10px"></div>
+    </div>
+  </section>
+</main>
+
+<nav id="menu">
+  <div class="grade">
+    <button data-tela="inicio" class="ativo" onclick="mostrar('inicio',this)"><span>🏠</span>Início</button>
+    <button data-tela="culturas" onclick="mostrar('culturas',this)"><span>🌿</span>Plantações</button>
+    <button data-tela="animais" onclick="mostrar('animais',this)"><span>🐔</span>Animais</button>
+    <button data-tela="estoque" onclick="mostrar('estoque',this)"><span>📦</span>Estoque</button>
+    <button data-tela="financeiro" onclick="mostrar('financeiro',this)"><span>💰</span>Financeiro</button>
+    <button data-tela="equipe" onclick="mostrar('equipe',this)"><span>👥</span>Equipe</button>
+  </div>
+</nav>
+
+<script>
+const SUPABASE_URL = "https://lsqltivehwlnsgskqszd.supabase.co";
+const SUPABASE_KEY = "sb_publishable_39O5Vw5sWEcS8ThRryhiYA_f15V99QX";
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let usuario = null, propriedadeAtual = localStorage.getItem("mc_propriedade") || null, modoCadastro = false;
+const $ = id => document.getElementById(id);
+const hoje = () => new Date().toISOString().slice(0,10);
+["crop-data","lot-data","rec-data","fin-data"].forEach(id => $(id).value = hoje());
+const brl = v => Number(v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function aviso(texto, erro=false){
+  const m = $("msg"); m.textContent = texto; m.className = "msg " + (erro ? "err" : "ok");
+  setTimeout(() => m.className = "msg", 6000); window.scrollTo({top:0,behavior:"smooth"});
+}
+function mostrar(nome, btn){
+  document.querySelectorAll(".tela").forEach(t => t.classList.remove("ativa"));
+  $("tela-"+nome).classList.add("ativa");
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("ativo", b.dataset.tela === nome));
+  if (nome !== "inicio" && !propriedadeAtual){ aviso("Cadastre ou selecione uma propriedade primeiro.", true); }
+  carregarTudo();
+}
+function alternarAuth(){
+  modoCadastro = !modoCadastro;
+  $("campo-nome").style.display = modoCadastro ? "block" : "none";
+  $("auth-titulo").textContent = modoCadastro ? "Criar conta" : "Entrar";
+  $("auth-btn").textContent = modoCadastro ? "Cadastrar" : "Entrar";
+  $("auth-alternar").textContent = modoCadastro ? "Já tenho conta — entrar" : "Ainda não tenho conta — cadastrar";
+}
+async function autenticar(){
+  const email = $("auth-email").value.trim(), senha = $("auth-senha").value;
+  if (!email || !senha) return aviso("Preencha e-mail e senha.", true);
+  try{
+    if (modoCadastro){
+      const { error } = await db.auth.signUp({ email, password: senha,
+        options:{ data:{ full_name: $("auth-nome").value.trim() } } });
+      if (error) throw error;
+      aviso("Conta criada! Confirme pelo e-mail que enviamos e depois entre.");
+      modoCadastro = true; alternarAuth();
+    } else {
+      const { error } = await db.auth.signInWithPassword({ email, password: senha });
+      if (error) throw error;
+    }
+  }catch(e){ aviso(e.message, true); }
+}
+async function sair(){ await db.auth.signOut(); }
+
+async function sessao(){
+  const { data } = await db.auth.getSession();
+  usuario = data.session?.user || null;
+  $("menu").style.display = usuario ? "block" : "none";
+  $("subtitulo").textContent = usuario ? usuario.email : "Gestão da sua propriedade rural";
+  document.querySelectorAll(".tela").forEach(t => t.classList.remove("ativa"));
+  $("tela-" + (usuario ? "inicio" : "auth")).classList.add("ativa");
+  if (usuario) carregarTudo();
+}
+db.auth.onAuthStateChange(() => sessao());
+
+async function carregarTudo(){
+  if (!usuario) return;
+  await carregarPropriedades();
+  if (!propriedadeAtual) return;
+  await Promise.all([carregarCulturas(), carregarAnimais(), carregarEstoque(), carregarFinanceiro(), carregarEquipe()]);
+}
+async function carregarPropriedades(){
+  const { data, error } = await db.from("properties").select("*").order("created_at");
+  const el = $("lista-propriedades");
+  if (error){ el.innerHTML = `<p class="vazio">${esc(error.message)}</p>`; return; }
+  if (!data.length){ el.innerHTML = `<p class="vazio">Nenhuma propriedade ainda. Cadastre a primeira abaixo. 🌱</p>`; propriedadeAtual = null; return; }
+  if (!data.some(p => p.id === propriedadeAtual)) propriedadeAtual = data[0].id;
+  localStorage.setItem("mc_propriedade", propriedadeAtual);
+  el.innerHTML = data.map(p => `
+    <div class="item"><div><b>${esc(p.name)}</b>
+    <small>${esc([p.city,p.state].filter(Boolean).join(" - "))}${p.area_hectares ? " • "+p.area_hectares+" ha" : ""}</small></div>
+    ${p.id === propriedadeAtual ? '<span class="badge">Selecionada</span>'
+      : `<button class="mini sec" onclick="selecionarPropriedade('${p.id}')">Usar esta</button>`}</div>`).join("");
+  const atual = data.find(p => p.id === propriedadeAtual);
+  $("resumo-card").style.display = "block";
+  $("resumo-titulo").textContent = "Resumo — " + atual.name;
+}
+function selecionarPropriedade(id){ propriedadeAtual = id; localStorage.setItem("mc_propriedade", id); carregarTudo(); }
+async function criarPropriedade(){
+  const nome = $("prop-nome").value.trim();
+  if (!nome) return aviso("Dê um nome à propriedade.", true);
+  const { data, error } = await db.from("properties").insert({
+    name: nome, city: $("prop-cidade").value.trim() || null,
+    state: $("prop-uf").value.trim().toUpperCase() || null,
+    area_hectares: $("prop-area").value || null }).select().single();
+  if (error) return aviso(error.message, true);
+  propriedadeAtual = data.id; localStorage.setItem("mc_propriedade", data.id);
+  $("prop-nome").value = ""; aviso("Propriedade cadastrada! 🌱"); carregarTudo();
+}
+function lista(el, dados, render, vazio){
+  $(el).innerHTML = dados?.length ? dados.map(render).join("") : `<p class="vazio">${vazio}</p>`;
+}
+async function apagar(tabela, id){
+  if (!confirm("Excluir este registro?")) return;
+  const { error } = await db.from(tabela).delete().eq("id", id);
+  if (error) return aviso(error.message, true);
+  aviso("Registro excluído."); carregarTudo();
+}
+const statusCrop = {planned:"Planejado",growing:"Crescendo",producing:"Produzindo",harvested:"Colhido",lost:"Perdido"};
+async function carregarCulturas(){
+  const { data } = await db.from("crops").select("*").eq("property_id", propriedadeAtual).order("created_at",{ascending:false});
+  $("res-culturas").textContent = data?.length || 0;
+  lista("lista-culturas", data, c => `<div class="item"><div><b>${esc(c.name)}${c.variety ? " — "+esc(c.variety) : ""}</b>
+    <small>${c.quantity ?? ""} ${esc(c.unit||"")} • ${statusCrop[c.status]||c.status}${c.planted_on ? " • plantio "+c.planted_on.split("-").reverse().join("/") : ""}</small></div>
+    <button class="mini perigo" onclick="apagar('crops','${c.id}')">Excluir</button></div>`,
+    "Nenhuma plantação cadastrada.");
+}
+async function criarCultura(){
+  if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
+  const nome = $("crop-nome").value.trim(); if (!nome) return aviso("Informe a cultura.", true);
+  const { error } = await db.from("crops").insert({ property_id: propriedadeAtual, name: nome,
+    variety: $("crop-variedade").value.trim() || null, quantity: $("crop-qtd").value || null,
+    unit: $("crop-unidade").value.trim() || null, planted_on: $("crop-data").value || null,
+    status: $("crop-status").value });
+  if (error) return aviso(error.message, true);
+  $("crop-nome").value = ""; aviso("Plantação salva! 🌿"); carregarTudo();
+}
+const tipoRec = {eggs:"Ovos",brooding:"Choco natural",birth:"Nascimentos",death:"Mortes",loss:"Perdas",sale:"Vendas",other:"Outro"};
+async function carregarAnimais(){
+  const { data } = await db.from("animal_lots").select("*").eq("property_id", propriedadeAtual).order("created_at",{ascending:false});
+  $("res-animais").textContent = (data||[]).reduce((s,l) => s + (l.quantity||0), 0);
+  lista("lista-animais", data, l => `<div class="item"><div><b>${esc(l.species)}${l.lot_name ? " — "+esc(l.lot_name) : ""}</b>
+    <small>${l.quantity} animais${l.started_on ? " • desde "+l.started_on.split("-").reverse().join("/") : ""}</small></div>
+    <button class="mini perigo" onclick="apagar('animal_lots','${l.id}')">Excluir</button></div>`,
+    "Nenhum lote cadastrado.");
+  const { data: recs } = await db.from("animal_records").select("*").eq("property_id", propriedadeAtual)
+    .order("record_date",{ascending:false}).limit(10);
+  lista("lista-registros", recs, r => `<div class="item"><div><b>${tipoRec[r.record_type]||r.record_type}: ${r.quantity}</b>
+    <small>${r.record_date.split("-").reverse().join("/")}${r.notes ? " • "+esc(r.notes) : ""}</small></div></div>`,
+    "Nenhum registro ainda.");
+}
+async function criarLote(){
+  if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
+  const { error } = await db.from("animal_lots").insert({ property_id: propriedadeAtual,
+    species: $("lot-especie").value, lot_name: $("lot-nome").value.trim() || null,
+    quantity: Number($("lot-qtd").value || 0), started_on: $("lot-data").value || null });
+  if (error) return aviso(error.message, true);
+  aviso("Lote salvo! 🐔"); carregarTudo();
+}
+async function criarRegistro(){
+  if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
+  const { error } = await db.from("animal_records").insert({ property_id: propriedadeAtual,
+    record_type: $("rec-tipo").value, quantity: Number($("rec-qtd").value || 0),
+    record_date: $("rec-data").value || hoje(), notes: $("rec-obs").value.trim() || null });
+  if (error) return aviso(error.message, true);
+  aviso("Registro salvo!"); carregarTudo();
+}
+async function carregarEstoque(){
+  const { data } = await db.from("inventory_items").select("*").eq("property_id", propriedadeAtual).order("name");
+  $("res-estoque").textContent = data?.length || 0;
+  lista("lista-estoque", data, i => `<div class="item"><div><b>${esc(i.name)}</b>
+    <small>${esc(i.category||"")} • ${i.quantity} ${esc(i.unit||"")}</small></div>
+    <button class="mini perigo" onclick="apagar('inventory_items','${i.id}')">Excluir</button></div>`,
+    "Estoque vazio.");
+}
+async function criarItem(){
+  if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
+  const nome = $("inv-nome").value.trim(); if (!nome) return aviso("Informe o item.", true);
+  const { error } = await db.from("inventory_items").insert({ property_id: propriedadeAtual, name: nome,
+    category: $("inv-cat").value.trim() || null, quantity: Number($("inv-qtd").value || 0),
+    unit: $("inv-unidade").value.trim() || null });
+  if (error) return aviso(error.message, true);
+  $("inv-nome").value = ""; aviso("Item salvo! 📦"); carregarTudo();
+}
+async function carregarFinanceiro(){
+  const { data } = await db.from("financial_transactions").select("*").eq("property_id", propriedadeAtual)
+    .order("transaction_date",{ascending:false}).limit(30);
+  const saldo = (data||[]).reduce((s,t) => s + (t.transaction_type === "income" ? 1 : -1) * Number(t.amount), 0);
+  $("res-saldo").textContent = brl(saldo);
+  lista("lista-financeiro", data, t => `<div class="item"><div><b>${esc(t.description)}</b>
+    <small>${esc(t.category||"")} • ${t.transaction_date.split("-").reverse().join("/")}</small></div>
+    <b style="color:${t.transaction_type==="income" ? "var(--verde2)" : "var(--erro)"}">${t.transaction_type==="income" ? "+" : "−"} ${brl(t.amount)}</b></div>`,
+    "Nenhum lançamento.");
+}
+async function criarLancamento(){
+  if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
+  const desc = $("fin-desc").value.trim(), valor = Number(String($("fin-valor").value).replace(",","."));
+  if (!desc || !valor) return aviso("Informe descrição e valor.", true);
+  const { error } = await db.from("financial_transactions").insert({ property_id: propriedadeAtual,
+    transaction_type: $("fin-tipo").value, description: desc,
+    category: $("fin-cat").value.trim() || null, amount: valor,
+    transaction_date: $("fin-data").value || hoje(), is_paid: true });
+  if (error) return aviso(error.message, true);
+  $("fin-desc").value = ""; $("fin-valor").value = ""; aviso("Lançamento salvo! 💰"); carregarTudo();
+}
+const papel = {owner:"Dono",admin:"Administrador",editor:"Editor",viewer:"Somente leitura",member:"Membro"};
+async function carregarEquipe(){
+  const { data } = await db.from("property_members").select("*").eq("property_id", propriedadeAtual);
+  lista("lista-membros", data, m => `<div class="item"><div><b>${m.user_id === usuario.id ? "Você" : "Colaborador"}</b>
+    <small>${papel[m.role]||m.role}</small></div><span class="badge">${papel[m.role]||m.role}</span></div>`,
+    "Nenhum membro.");
+  const { data: convs } = await db.from("invitations").select("*").eq("property_id", propriedadeAtual)
+    .order("created_at",{ascending:false});
+  lista("lista-convites", convs, c => `<div class="item"><div><b>${esc(c.invited_email)}</b>
+    <small>${papel[c.role]||c.role} • ${c.status === "pending" ? "aguardando" : c.status}</small></div></div>`,
+    "Nenhum convite enviado.");
+}
+async function criarConvite(){
+  if (!propriedadeAtual) return aviso("Selecione uma propriedade.", true);
+  const email = $("conv-email").value.trim(); if (!email) return aviso("Informe o e-mail.", true);
+  const { error } = await db.from("invitations").insert({ property_id: propriedadeAtual,
+    invited_email: email, role: $("conv-papel").value, invited_by: usuario.id });
+  if (error) return aviso(error.message, true);
+  $("conv-email").value = ""; aviso("Convite registrado! 👥"); carregarTudo();
+}
+sessao();
+</script>
+</body>
+</html>
